@@ -118,11 +118,16 @@ def calculate_complexity_score(prompt: str) -> Tuple[float, Dict]:
     breakdown['sentence_count'] = sentence_count
 
     # Length-based score (0-0.3)
-    if word_count < 10:
+    # 提取魔法数字为命名常量
+    SIMPLE_TASK_MAX_WORDS = 10
+    MEDIUM_TASK_MAX_WORDS = 30
+    COMPLEX_TASK_MIN_WORDS = 80
+    
+    if word_count < SIMPLE_TASK_MAX_WORDS:
         length_score = 0.0
-    elif word_count < 30:
+    elif word_count < MEDIUM_TASK_MAX_WORDS:
         length_score = 0.1
-    elif word_count < 80:
+    elif word_count < COMPLEX_TASK_MIN_WORDS:
         length_score = 0.2
     else:
         length_score = 0.3
@@ -134,7 +139,8 @@ def calculate_complexity_score(prompt: str) -> Tuple[float, Dict]:
     for category, patterns in COMPLEXITY_BOOSTERS.items():
         matches = count_pattern_matches(text, patterns)
         booster_matches[category] = matches
-        booster_score += min(0.15, matches * 0.05)
+        # 增加权重以更好地识别复杂任务
+        booster_score += min(0.25, matches * 0.08)
     booster_score = min(0.5, booster_score)
     breakdown['booster_score'] = booster_score
     breakdown['booster_matches'] = booster_matches
@@ -174,9 +180,10 @@ def calculate_complexity_score(prompt: str) -> Tuple[float, Dict]:
 
 def get_complexity_level(score: float) -> str:
     """Convert numeric score to complexity level."""
-    if score < 0.15:
+    # 重新校准阈值以更准确地分类任务复杂度
+    if score < 0.25:
         return 'simple'
-    elif score < 0.35:
+    elif score < 0.50:
         return 'medium'
     else:
         return 'complex'
