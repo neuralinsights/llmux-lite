@@ -171,52 +171,64 @@ def analyze_prompt(prompt: str, force_local: bool = False) -> Dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(description='LLMux Smart Router')
-    parser.add_argument('--prompt', '-p', type=str, help='Prompt to analyze')
-    parser.add_argument('--local', '-l', action='store_true', help='Force local routing')
-    parser.add_argument('--interactive', '-i', action='store_true', help='Interactive mode')
-    parser.add_argument('--json', '-j', action='store_true', help='Output as JSON')
-    args = parser.parse_args()
+    try:
+        from utils import validate_prompt, handle_error
+        
+        parser = argparse.ArgumentParser(description='LLMux Smart Router')
+        parser.add_argument('--prompt', '-p', type=str, help='Prompt to analyze')
+        parser.add_argument('--local', '-l', action='store_true', help='Force local routing')
+        parser.add_argument('--interactive', '-i', action='store_true', help='Interactive mode')
+        parser.add_argument('--json', '-j', action='store_true', help='Output as JSON')
+        args = parser.parse_args()
 
-    # Get prompt from stdin, argument, or interactive
-    if args.prompt:
-        prompt = args.prompt
-    elif not sys.stdin.isatty():
-        # Read from stdin (piped input)
-        input_data = sys.stdin.read().strip()
+        # Get prompt from stdin, argument, or interactive
+        if args.prompt:
+            prompt = args.prompt
+        elif not sys.stdin.isatty():
+            # Read from stdin (piped input)
+            input_data = sys.stdin.read().strip()
+            try:
+                data = json.loads(input_data)
+                prompt = data.get('prompt', input_data)
+            except json.JSONDecodeError:
+                prompt = input_data
+        elif args.interactive:
+            print("LLMux Smart Router - Interactive Mode")
+            print("Enter your prompt (Ctrl+D to finish):")
+            prompt = sys.stdin.read().strip()
+        else:
+            parser.print_help()
+            sys.exit(1)
+
+        # 验证输入
         try:
-            data = json.loads(input_data)
-            prompt = data.get('prompt', input_data)
-        except json.JSONDecodeError:
-            prompt = input_data
-    elif args.interactive:
-        print("LLMux Smart Router - Interactive Mode")
-        print("Enter your prompt (Ctrl+D to finish):")
-        prompt = sys.stdin.read().strip()
-    else:
-        parser.print_help()
-        sys.exit(1)
+            prompt = validate_prompt(prompt)
+        except (ValueError, TypeError) as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
 
-    if not prompt:
-        print("Error: No prompt provided", file=sys.stderr)
-        sys.exit(1)
+        # Analyze and output
+        result = analyze_prompt(prompt, force_local=args.local)
 
-    # Analyze and output
-    result = analyze_prompt(prompt, force_local=args.local)
-
-    if args.json or not sys.stdout.isatty():
-        print(json.dumps(result, indent=2))
-    else:
-        print(f"\n{'='*50}")
-        print(f"LLMux Routing Decision")
-        print(f"{'='*50}")
-        print(f"Task Type:   {result['task_type'].upper()}")
-        print(f"Confidence:  {result['confidence']:.0%}")
-        print(f"Complexity:  {result['complexity']}")
-        print(f"Provider:    {result['provider']}")
-        print(f"Model:       {result['model']}")
-        print(f"{'='*50}")
-        print(f"Reasoning:   {result['reasoning']}")
+        if args.json or not sys.stdout.isatty():
+            print(json.dumps(result, indent=2))
+        else:
+            print(f"\n{'='*50}")
+            print(f"LLMux Routing Decision")
+            print(f"{'='*50}")
+            print(f"Task Type:   {result['task_type'].upper()}")
+            print(f"Confidence:  {result['confidence']:.0%}")
+            print(f"Complexity:  {result['complexity']}")
+            print(f"Provider:    {result['provider']}")
+            print(f"Model:       {result['model']}")
+            print(f"{'='*50}")
+            print(f"Reasoning:   {result['reasoning']}")
+    
+    except KeyboardInterrupt:
+        print("\nOperation cancelled by user", file=sys.stderr)
+        sys.exit(130)
+    except Exception as e:
+        handle_error(e)
 
 
 if __name__ == '__main__':

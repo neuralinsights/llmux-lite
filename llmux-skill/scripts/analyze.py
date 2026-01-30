@@ -219,29 +219,40 @@ Examples:
         parser.print_help()
         sys.exit(1)
 
-    if not prompt:
-        print("Error: No prompt provided", file=sys.stderr)
+    # 验证输入
+    try:
+        from utils import validate_prompt, handle_error
+        prompt = validate_prompt(prompt)
+    except (ValueError, TypeError) as e:
+        print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
 
     # Run analysis
-    result = full_analysis(
-        prompt,
-        force_local=args.local,
-        include_low_pii=args.include_low_pii,
-        redact=args.redact,
-        provider_override=args.provider,
-    )
+    try:
+        result = full_analysis(
+            prompt,
+            force_local=args.local,
+            include_low_pii=args.include_low_pii,
+            redact=args.redact,
+            provider_override=args.provider,
+        )
 
-    # Output
-    if args.json or not sys.stdout.isatty():
-        print(json.dumps(result, indent=2))
-    else:
-        print(format_human_readable(result))
+        # Output
+        if args.json or not sys.stdout.isatty():
+            print(json.dumps(result, indent=2))
+        else:
+            print(format_human_readable(result))
 
-        if args.redact and 'redacted_prompt' in result:
-            print("\n📝 REDACTED PROMPT:")
-            print("-" * 40)
-            print(result['redacted_prompt'])
+            if args.redact and 'redacted_prompt' in result:
+                print("\n📝 REDACTED PROMPT:")
+                print("-" * 40)
+                print(result['redacted_prompt'])
+    
+    except KeyboardInterrupt:
+        print("\nOperation cancelled by user", file=sys.stderr)
+        sys.exit(130)
+    except Exception as e:
+        handle_error(e)
 
 
 if __name__ == '__main__':

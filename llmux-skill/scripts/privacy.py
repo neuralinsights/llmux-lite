@@ -243,65 +243,81 @@ def analyze_content(content: str, include_low: bool = False, redact: bool = Fals
 
 
 def main():
-    parser = argparse.ArgumentParser(description='LLMux Privacy Guard - PII Detection')
-    parser.add_argument('--content', '-c', type=str, help='Content to scan')
-    parser.add_argument('--file', '-f', type=str, help='File to scan')
-    parser.add_argument('--include-low', '-l', action='store_true',
-                       help='Include low severity matches')
-    parser.add_argument('--redact', '-r', action='store_true',
-                       help='Output redacted content')
-    parser.add_argument('--json', '-j', action='store_true', help='Output as JSON')
-    args = parser.parse_args()
+    try:
+        from utils import validate_prompt, safe_read_file, handle_error
+        
+        parser = argparse.ArgumentParser(description='LLMux Privacy Guard - PII Detection')
+        parser.add_argument('--content', '-c', type=str, help='Content to scan')
+        parser.add_argument('--file', '-f', type=str, help='File to scan')
+        parser.add_argument('--include-low', '-l', action='store_true',
+                           help='Include low severity matches')
+        parser.add_argument('--redact', '-r', action='store_true',
+                           help='Output redacted content')
+        parser.add_argument('--json', '-j', action='store_true', help='Output as JSON')
+        args = parser.parse_args()
 
-    # Get content from various sources
-    if args.content:
-        content = args.content
-    elif args.file:
-        with open(args.file, 'r') as f:
-            content = f.read()
-    elif not sys.stdin.isatty():
-        input_data = sys.stdin.read().strip()
-        try:
-            data = json.loads(input_data)
-            content = data.get('content', input_data)
-        except json.JSONDecodeError:
-            content = input_data
-    else:
-        parser.print_help()
-        sys.exit(1)
-
-    if not content:
-        print("Error: No content provided", file=sys.stderr)
-        sys.exit(1)
-
-    # Analyze
-    result = analyze_content(content, include_low=args.include_low, redact=args.redact)
-
-    if args.json or not sys.stdout.isatty():
-        print(json.dumps(result, indent=2))
-    else:
-        print(f"\n{'='*50}")
-        print(f"LLMux Privacy Scan Results")
-        print(f"{'='*50}")
-
-        if result['pii_detected'] == 0:
-            print("Status:      CLEAN - No PII detected")
-            print("Routing:     Safe for any provider")
+        # Get content from various sources
+        if args.content:
+            content = args.content
+        elif args.file:
+            # 使用安全文件读取
+            try:
+                content = safe_read_file(args.file)
+            except (FileNotFoundError, ValueError, PermissionError, UnicodeDecodeError) as e:
+                print(f"Error: {e}", file=sys.stderr)
+                sys.exit(1)
+        elif not sys.stdin.isatty():
+            input_data = sys.stdin.read().strip()
+            try:
+                data = json.loads(input_data)
+                content = data.get('content', input_data)
+            except json.JSONDecodeError:
+                content = input_data
         else:
-            print(f"Status:      {result['pii_detected']} PII DETECTED")
-            print(f"Severity:    {result['recommendation'].upper()}")
-            print(f"Safe For:    {', '.join(result['safe_providers'])}")
-            print(f"\nDetected Items:")
-            for match in result['matches']:
-                print(f"  - [{match['severity'].upper()}] {match['type']}: {match['masked']}")
+            parser.print_help()
+            sys.exit(1)
 
-        print(f"\n{'='*50}")
-        print(f"Recommendation: {result['message']}")
+        # 验证输入
+        try:
+            content = validate_prompt(content)
+        except (ValueError, TypeError) as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
 
-        if args.redact and 'redacted_content' in result:
+        # Analyze
+        result = analyze_content(content, include_low=args.include_low, redact=args.redact)
+
+        if args.json or not sys.stdout.isatty():
+            print(json.dumps(result, indent=2))
+        else:
             print(f"\n{'='*50}")
-            print("Redacted Content:")
-            print(result['redacted_content'])
+            print(f"LLMux Privacy Scan Results")
+            print(f"{'='*50}")
+
+            if result['pii_detected'] == 0:
+                print("Status:      CLEAN - No PII detected")
+                print("Routing:     Safe for any provider")
+            else:
+                print(f"Status:      {result['pii_detected']} PII DETECTED")
+                print(f"Severity:    {result['recommendation'].upper()}")
+                print(f"Safe For:    {', '.join(result['safe_providers'])}")
+                print(f"\nDetected Items:")
+                for match in result['matches']:
+                    print(f"  - [{match['severity'].upper()}] {match['type']}: {match['masked']}")
+
+            print(f"\n{'='*50}")
+            print(f"Recommendation: {result['message']}")
+
+            if args.redact and 'redacted_content' in result:
+                print(f"\n{'='*50}")
+                print("Redacted Content:")
+                print(result['redacted_content'])
+    
+    except KeyboardInterrupt:
+        print("\nOperation cancelled by user", file=sys.stderr)
+        sys.exit(130)
+    except Exception as e:
+        handle_error(e)
 
 
 if __name__ == '__main__':

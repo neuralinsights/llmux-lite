@@ -220,53 +220,65 @@ def analyze_complexity(prompt: str, provider: str = 'claude') -> Dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(description='LLMux Complexity Scorer')
-    parser.add_argument('--prompt', '-p', type=str, help='Prompt to analyze')
-    parser.add_argument('--provider', type=str, default='claude',
-                       choices=['claude', 'gemini', 'ollama'],
-                       help='Target provider for model recommendation')
-    parser.add_argument('--json', '-j', action='store_true', help='Output as JSON')
-    parser.add_argument('--verbose', '-v', action='store_true', help='Show detailed breakdown')
-    args = parser.parse_args()
+    try:
+        from utils import validate_prompt, handle_error
+        
+        parser = argparse.ArgumentParser(description='LLMux Complexity Scorer')
+        parser.add_argument('--prompt', '-p', type=str, help='Prompt to analyze')
+        parser.add_argument('--provider', type=str, default='claude',
+                           choices=['claude', 'gemini', 'ollama'],
+                           help='Target provider for model recommendation')
+        parser.add_argument('--json', '-j', action='store_true', help='Output as JSON')
+        parser.add_argument('--verbose', '-v', action='store_true', help='Show detailed breakdown')
+        args = parser.parse_args()
 
-    # Get prompt
-    if args.prompt:
-        prompt = args.prompt
-    elif not sys.stdin.isatty():
-        input_data = sys.stdin.read().strip()
+        # Get prompt
+        if args.prompt:
+            prompt = args.prompt
+        elif not sys.stdin.isatty():
+            input_data = sys.stdin.read().strip()
+            try:
+                data = json.loads(input_data)
+                prompt = data.get('prompt', input_data)
+            except json.JSONDecodeError:
+                prompt = input_data
+        else:
+            parser.print_help()
+            sys.exit(1)
+
+        # 验证输入
         try:
-            data = json.loads(input_data)
-            prompt = data.get('prompt', input_data)
-        except json.JSONDecodeError:
-            prompt = input_data
-    else:
-        parser.print_help()
-        sys.exit(1)
+            prompt = validate_prompt(prompt)
+        except (ValueError, TypeError) as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
 
-    if not prompt:
-        print("Error: No prompt provided", file=sys.stderr)
-        sys.exit(1)
+        # Analyze
+        result = analyze_complexity(prompt, provider=args.provider)
 
-    # Analyze
-    result = analyze_complexity(prompt, provider=args.provider)
+        # Remove breakdown unless verbose
+        if not args.verbose:
+            del result['breakdown']
 
-    # Remove breakdown unless verbose
-    if not args.verbose:
-        del result['breakdown']
-
-    if args.json or not sys.stdout.isatty():
-        print(json.dumps(result, indent=2))
-    else:
-        print(f"\n{'='*50}")
-        print(f"LLMux Complexity Analysis")
-        print(f"{'='*50}")
-        print(f"Score:        {result['complexity_score']:.2f} / 1.00")
-        print(f"Level:        {result['complexity_level'].upper()}")
-        print(f"Cost Tier:    {result['cost_tier']}")
-        print(f"Est. Tokens:  {result['estimated_tokens']}")
-        print(f"{'='*50}")
-        print(f"Model:        {result['recommended_model']}")
-        print(f"Description:  {result['model_description']}")
+        if args.json or not sys.stdout.isatty():
+            print(json.dumps(result, indent=2))
+        else:
+            print(f"\n{'='*50}")
+            print(f"LLMux Complexity Analysis")
+            print(f"{'='*50}")
+            print(f"Score:        {result['complexity_score']:.2f} / 1.00")
+            print(f"Level:        {result['complexity_level'].upper()}")
+            print(f"Cost Tier:    {result['cost_tier']}")
+            print(f"Est. Tokens:  {result['estimated_tokens']}")
+            print(f"{'='*50}")
+            print(f"Model:        {result['recommended_model']}")
+            print(f"Description:  {result['model_description']}")
+    
+    except KeyboardInterrupt:
+        print("\nOperation cancelled by user", file=sys.stderr)
+        sys.exit(130)
+    except Exception as e:
+        handle_error(e)
 
         if args.verbose and 'breakdown' in result:
             print(f"\n{'='*50}")
