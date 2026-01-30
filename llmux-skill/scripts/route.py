@@ -14,10 +14,6 @@ import re
 import sys
 import argparse
 from typing import Dict, List, Tuple
-from logger import setup_logger
-
-# 设置日志
-logger = setup_logger(__name__)
 
 # =============================================================================
 # TASK TYPE DETECTION (Rule-based, no ML dependencies)
@@ -97,7 +93,6 @@ def detect_task_type(prompt: str) -> Tuple[str, float]:
     Detect the primary task type from the prompt.
     Returns (task_type, confidence_score).
     """
-    logger.debug(f"Detecting task type for prompt: {prompt[:50]}...")
     prompt_lower = prompt.lower()
     scores: Dict[str, int] = {task: 0 for task in TASK_PATTERNS}
 
@@ -109,13 +104,11 @@ def detect_task_type(prompt: str) -> Tuple[str, float]:
     # Find the task with highest score
     max_score = max(scores.values())
     if max_score == 0:
-        logger.debug("No specific task type detected, defaulting to 'general'")
         return ('general', 0.5)
 
     best_task = max(scores, key=scores.get)
     confidence = min(1.0, max_score / 5.0)  # Normalize to 0-1
-    
-    logger.info(f"Task type detected: {best_task} (confidence: {confidence:.2f})")
+
     return (best_task, confidence)
 
 
