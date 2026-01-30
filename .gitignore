@@ -48,6 +48,10 @@ cosmic-gliding-shore.md
 htmlcov/
 .pytest_cache/
 
+# QA Reports (development only)
+QA_TEST_REPORT.md
+QA_PRODUCTION_AUDIT_REPORT.md
+
 # Environment variables
 .env
 .env.local
